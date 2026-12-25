@@ -1,5 +1,7 @@
-import { CalendarDays, Users, CreditCard, CheckCircle } from "lucide-react";
+import { CalendarDays, Users, CreditCard, CheckCircle, Download } from "lucide-react";
 import { mockEvents, mockRegistrations } from "@/data/mockData";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 
 const stats = [
   {
@@ -32,6 +34,16 @@ const AdminDashboard = () => {
   return (
     <div>
       <h1 className="font-display text-2xl font-bold text-foreground mb-6">Dashboard</h1>
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-5 shadow-sm">
+        <div>
+          <h2 className="font-display text-lg font-bold text-foreground">Registration records</h2>
+          <p className="text-sm text-muted-foreground">Review all event participants, identify duplicate records, and export a deduplicated Excel workbook.</p>
+        </div>
+        <Button asChild>
+          <Link to="/admin/registrations"><Download className="mr-2 h-4 w-4" /> Manage & export</Link>
+        </Button>
+      </div>
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {stats.map((stat) => (

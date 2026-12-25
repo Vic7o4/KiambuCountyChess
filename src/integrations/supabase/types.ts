@@ -53,12 +53,81 @@ export type Database = {
         }
         Relationships: []
       }
+      registrations: {
+        Row: {
+          age: number
+          club_school: string
+          created_at: string
+          email: string
+          event_id: string
+          group_id: string | null
+          id: string
+          payment_code: string | null
+          payment_method: string
+          payment_verified: boolean
+          player_name: string
+          registration_type: string
+          total_amount: number
+        }
+        Insert: {
+          age: number
+          club_school: string
+          created_at?: string
+          email: string
+          event_id: string
+          group_id?: string | null
+          id?: string
+          payment_code?: string | null
+          payment_method: string
+          payment_verified?: boolean
+          player_name: string
+          registration_type: string
+          total_amount: number
+        }
+        Update: {
+          age?: number
+          club_school?: string
+          created_at?: string
+          email?: string
+          event_id?: string
+          group_id?: string | null
+          id?: string
+          payment_code?: string | null
+          payment_method?: string
+          payment_verified?: boolean
+          player_name?: string
+          registration_type?: string
+          total_amount?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "registrations_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      submit_event_registrations: {
+        Args: {
+          p_event_id: string
+          p_group_id: string | null
+          p_payment_code: string | null
+          p_payment_method: string
+          p_players: Json
+          p_registration_type: string
+        }
+        Returns: {
+          inserted_count: number
+          skipped_duplicates: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

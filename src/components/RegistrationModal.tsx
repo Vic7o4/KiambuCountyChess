@@ -1,14 +1,18 @@
 import { useState } from "react";
-import { X, Plus, Trash2, CheckCircle, Smartphone } from "lucide-react";
+import { X, Download, FileSpreadsheet, CheckCircle, Smartphone, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ChessEvent } from "@/data/mockData";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getAgeGroup } from "@/lib/utils";
+import {
+  findDuplicateParticipantIndexes,
+  type ParticipantDraft,
+} from "@/lib/registrations";
+import { createRegistrationTemplate, parseRegistrationSpreadsheet } from "@/lib/spreadsheets";
 
 interface RegistrationModalProps {
   event: ChessEvent;
@@ -18,15 +22,12 @@ interface RegistrationModalProps {
 type PlayerType = "individual" | "group";
 type PaymentMethod = "mpesa" | "cash" | "paypal" | "bank_transfer";
 
-interface GroupPlayer {
-  name: string;
-  age: string;
-}
-
 const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
-  const [step, setStep] = useState(1);
-  const [playerType, setPlayerType] = useState<PlayerType>("individual");
+  const [playerType, setPlayerType] = useState<PlayerType | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedAmount, setSubmittedAmount] = useState(0);
+  const [submissionMessage, setSubmissionMessage] = useState("");
 
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
@@ -39,29 +40,53 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
 
   const ageGroup = age && !Number.isNaN(Number(age)) ? getAgeGroup(Number(age)) : "";
 
-  const [numberOfPlayers, setNumberOfPlayers] = useState("");
-  const [groupPlayers, setGroupPlayers] = useState<GroupPlayer[]>([{ name: "", age: "" }]);
+  const [groupPlayers, setGroupPlayers] = useState<ParticipantDraft[]>([]);
   const [groupClubSchool, setGroupClubSchool] = useState("");
-  const [groupEmail, setGroupEmail] = useState("");
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [importing, setImporting] = useState(false);
 
+  const groupDuplicates = findDuplicateParticipantIndexes(groupPlayers);
+  const uniqueGroupPlayers = groupPlayers.filter((_, index) => !groupDuplicates.has(index));
   const totalAmount = playerType === "individual"
     ? event.entryFee
-    : event.entryFee * (parseInt(numberOfPlayers) || 0);
+    : event.entryFee * uniqueGroupPlayers.length;
 
-  const addGroupPlayer = () => {
-    setGroupPlayers([...groupPlayers, { name: "", age: "" }]);
-  };
-
-  const removeGroupPlayer = (index: number) => {
-    if (groupPlayers.length > 1) {
-      setGroupPlayers(groupPlayers.filter((_, i) => i !== index));
+  const downloadTemplate = async () => {
+    try {
+      const content = createRegistrationTemplate();
+      const blob = new Blob([content], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "event-registration-template.xlsx";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      console.error("Could not create registration template:", error);
+      toast.error("Could not create the Excel template. Please try again.");
     }
   };
 
-  const updateGroupPlayer = (index: number, field: keyof GroupPlayer, value: string) => {
-    const updated = [...groupPlayers];
-    updated[index][field] = value;
-    setGroupPlayers(updated);
+  const handleSpreadsheetUpload = async (file?: File) => {
+    setGroupPlayers([]);
+    setImportErrors([]);
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".xlsx")) {
+      setImportErrors(["Please upload an Excel workbook (.xlsx)."]);
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const parsed = parseRegistrationSpreadsheet(await file.arrayBuffer(), groupClubSchool);
+      setGroupPlayers(parsed.participants);
+      setImportErrors(parsed.errors);
+    } catch (error) {
+      console.error("Excel registration import failed:", error);
+      setImportErrors([error instanceof Error ? error.message : "Could not read the Excel workbook."]);
+    } finally {
+      setImporting(false);
+    }
   };
 
   const [mpesaLoading, setMpesaLoading] = useState(false);
@@ -89,7 +114,7 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
       } else {
         toast.error(data?.error || "Failed to send M-PESA prompt. Try the manual option.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("M-Pesa STK error:", err);
       toast.error("Failed to send M-PESA prompt. Please try the manual payment option.");
     } finally {
@@ -97,10 +122,21 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (!playerType) return;
+    let players: ParticipantDraft[];
+
     if (playerType === "individual") {
       if (!name || !age || !clubSchool || !email) {
         toast.error("Please fill in all required fields");
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        toast.error("Please enter a valid email address");
+        return;
+      }
+      if (!Number.isInteger(Number(age)) || Number(age) < 1 || Number(age) > 120) {
+        toast.error("Please enter a valid age between 1 and 120");
         return;
       }
       if (paymentMethod === "mpesa" && !paymentCode) {
@@ -115,25 +151,66 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
         toast.error("Please enter your bank transfer reference");
         return;
       }
+      players = [{ name: name.trim(), email: email.trim(), age: Number(age), clubSchool: clubSchool.trim() }];
     } else {
-      if (step === 1) return;
-      if (!groupClubSchool || !groupEmail || !numberOfPlayers) {
-        toast.error("Please fill in all required fields");
+      if (importErrors.length) {
+        toast.error("Please correct the spreadsheet errors before submitting");
         return;
       }
-      const emptyPlayers = groupPlayers.some(p => !p.name || !p.age);
-      if (emptyPlayers) {
-        toast.error("Please fill in all player details");
+      if (!groupPlayers.length || !uniqueGroupPlayers.length) {
+        toast.error("Upload a spreadsheet with at least one unique participant");
         return;
       }
-      if (paymentMethod === "mpesa" && !paymentCode) {
-        toast.error("Please enter your MPESA transaction code");
+      if (groupPlayers.length > 500) {
+        toast.error("A single group registration is limited to 500 players");
         return;
       }
+      if (paymentMethod !== "cash" && !paymentCode) {
+        toast.error("Please enter the payment reference");
+        return;
+      }
+      players = uniqueGroupPlayers;
     }
 
-    setSubmitted(true);
-    toast.success("Registration submitted successfully! A confirmation email will be sent shortly.");
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.rpc("submit_event_registrations", {
+        p_event_id: event.id,
+        p_registration_type: playerType,
+        p_group_id: playerType === "group" ? crypto.randomUUID() : null,
+        p_payment_method: paymentMethod,
+        p_payment_code: paymentCode.trim() || null,
+        p_players: players.map((player) => ({
+          name: player.name,
+          email: player.email,
+          age: player.age,
+          club_school: player.clubSchool,
+        })),
+      });
+      if (error) throw error;
+
+      const result = data?.[0];
+      if (!result) throw new Error("The registration service returned no result.");
+
+      const skippedDuplicates = result.skipped_duplicates + (playerType === "group" ? groupDuplicates.size : 0);
+      setSubmittedAmount(result.inserted_count * event.entryFee);
+      setSubmissionMessage(
+        skippedDuplicates
+          ? `${skippedDuplicates} duplicate ${skippedDuplicates === 1 ? "record was" : "records were"} skipped.`
+          : "Your registration has been recorded.",
+      );
+      setSubmitted(true);
+      if (result.inserted_count) {
+        toast.success(`${result.inserted_count} participant${result.inserted_count === 1 ? "" : "s"} registered.`);
+      } else {
+        toast.info("All participants were already registered for this event.");
+      }
+    } catch (error) {
+      console.error("Registration submission failed:", error);
+      toast.error(error instanceof Error ? error.message : "Registration could not be submitted. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -146,10 +223,10 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
             Thank you for registering for <span className="font-semibold">{event.title}</span>.
           </p>
           <p className="text-sm text-muted-foreground mb-6">
-            A confirmation email will be sent to your email address. Your payment will be verified by our team.
+                {submissionMessage}
           </p>
           <p className="text-foreground font-semibold mb-6">
-            Total: KSh {totalAmount.toLocaleString()}
+            Recorded total: KSh {submittedAmount.toLocaleString()}
           </p>
           <Button onClick={onClose} className="btn-primary w-full">Close</Button>
         </div>
@@ -171,201 +248,187 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
         </div>
 
         <div className="p-6 space-y-5">
-          <div>
-            <Label className="font-semibold text-foreground mb-3 block">Registration Type</Label>
-            <RadioGroup
-              value={playerType}
-              onValueChange={(v) => {
-                setPlayerType(v as PlayerType);
-                setStep(1);
-              }}
-              className="flex gap-4"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="individual" id="individual" />
-                <Label htmlFor="individual" className="cursor-pointer">Individual Player</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="group" id="group" />
-                <Label htmlFor="group" className="cursor-pointer">Group Players</Label>
-              </div>
-            </RadioGroup>
-          </div>
-
-          {/* Individual Form */}
-          {playerType === "individual" && (
-            <>
-              <div className="grid gap-4">
-                <div>
-                  <Label htmlFor="name">Full Name *</Label>
-                  <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter your full name" />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label htmlFor="age">Age *</Label>
-                    <Input id="age" type="number" value={age} onChange={(e) => setAge(e.target.value)} placeholder="Age" />
-                    {age && !Number.isNaN(Number(age)) && (
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        Age group: <span className="font-semibold text-foreground">{ageGroup}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <Label htmlFor="club">Club / School *</Label>
-                    <Input id="club" value={clubSchool} onChange={(e) => setClubSchool(e.target.value)} placeholder="Club or School" />
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="email">Email *</Label>
-                  <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="your@email.com" />
-                </div>
-              </div>
-
-              <PaymentSection
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                paymentCode={paymentCode}
-                setPaymentCode={setPaymentCode}
-                amount={event.entryFee}
-                mpesaPhone={mpesaPhone}
-                setMpesaPhone={setMpesaPhone}
-                mpesaPromptSent={mpesaPromptSent}
-                onSendMpesaPrompt={handleMpesaPrompt}
-                mpesaLoading={mpesaLoading}
-              />
-
-              <div className="bg-muted rounded-lg p-3 text-sm">
-                <span className="text-muted-foreground">Total Amount: </span>
-                <span className="font-bold text-foreground">KSh {event.entryFee.toLocaleString()}</span>
-              </div>
-
-              <Button onClick={handleSubmit} className="btn-accent w-full">
-                Submit Registration
+          {!playerType ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">Choose how you want to register.</p>
+              <Button variant="outline" className="h-auto w-full justify-start p-4" onClick={() => setPlayerType("individual")}>
+                <span className="text-left">
+                  <span className="block font-semibold text-foreground">Individual player registration</span>
+                  <span className="block text-xs text-muted-foreground">Register one participant</span>
+                </span>
               </Button>
-            </>
-          )}
-
-          {/* Group Form Step 1 */}
-          {playerType === "group" && step === 1 && (
-            <>
-              <div className="grid gap-4">
-                <div>
-                  <Label htmlFor="gClub">Club / School Name *</Label>
-                  <Input id="gClub" value={groupClubSchool} onChange={(e) => setGroupClubSchool(e.target.value)} placeholder="Enter club or school name" />
-                </div>
-                <div>
-                  <Label htmlFor="gEmail">Contact Email *</Label>
-                  <Input id="gEmail" type="email" value={groupEmail} onChange={(e) => setGroupEmail(e.target.value)} placeholder="contact@school.ac.ke" />
-                </div>
-                <div>
-                  <Label htmlFor="numPlayers">Number of Players *</Label>
-                  <Input
-                    id="numPlayers"
-                    type="number"
-                    min="2"
-                    value={numberOfPlayers}
-                    onChange={(e) => {
-                      setNumberOfPlayers(e.target.value);
-                      const num = parseInt(e.target.value) || 0;
-                      if (num > groupPlayers.length) {
-                        const extra = Array.from({ length: num - groupPlayers.length }, () => ({ name: "", age: "" }));
-                        setGroupPlayers([...groupPlayers, ...extra]);
-                      } else if (num > 0 && num < groupPlayers.length) {
-                        setGroupPlayers(groupPlayers.slice(0, num));
-                      }
-                    }}
-                    placeholder="Number of players"
-                  />
-                </div>
-              </div>
-              <Button
-                onClick={() => {
-                  if (!groupClubSchool || !groupEmail || !numberOfPlayers) {
-                    toast.error("Please fill in all fields");
-                    return;
-                  }
-                  setStep(2);
-                }}
-                className="btn-accent w-full"
-              >
-                Next →
+              <Button variant="outline" className="h-auto w-full justify-start p-4" onClick={() => setPlayerType("group")}>
+                <span className="text-left">
+                  <span className="block font-semibold text-foreground">Group registration</span>
+                  <span className="block text-xs text-muted-foreground">Upload a school or club Excel spreadsheet</span>
+                </span>
               </Button>
-            </>
-          )}
-
-          {/* Group Form Step 2 */}
-          {playerType === "group" && step === 2 && (
+            </div>
+          ) : (
             <>
-              <div>
-                <Label className="font-semibold mb-3 block">Player Details ({groupPlayers.length} players)</Label>
-                <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-                  {groupPlayers.map((player, index) => (
-                    <div key={index} className="flex gap-2 items-end">
-                      <div className="flex-1">
-                        <Label className="text-xs">Player {index + 1} Name</Label>
-                        <Input
-                          value={player.name}
-                          onChange={(e) => updateGroupPlayer(index, "name", e.target.value)}
-                          placeholder="Full name"
-                        />
-                      </div>
-                      <div className="w-20">
-                        <Label className="text-xs">Age</Label>
-                        <Input
-                          type="number"
-                          value={player.age}
-                          onChange={(e) => updateGroupPlayer(index, "age", e.target.value)}
-                          placeholder="Age"
-                        />
-                        {player.age && !Number.isNaN(Number(player.age)) && (
-                          <p className="text-xs text-muted-foreground mt-1">{getAgeGroup(Number(player.age))}</p>
+              <Button variant="link" className="h-auto p-0 text-sm" onClick={() => setPlayerType(null)}>
+                ← Choose a different registration type
+              </Button>
+
+              {playerType === "individual" && (
+                <>
+                  <div className="grid gap-4">
+                    <div>
+                      <Label htmlFor="name">Full Name *</Label>
+                      <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter your full name" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label htmlFor="age">Age *</Label>
+                        <Input id="age" type="number" min="1" max="120" value={age} onChange={(e) => setAge(e.target.value)} placeholder="Age" />
+                        {age && !Number.isNaN(Number(age)) && (
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            Age group: <span className="font-semibold text-foreground">{ageGroup}</span>
+                          </div>
                         )}
                       </div>
-                      {groupPlayers.length > 1 && (
-                        <button onClick={() => removeGroupPlayer(index)} className="text-destructive mb-1">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
+                      <div>
+                        <Label htmlFor="club">Club / School *</Label>
+                        <Input id="club" value={clubSchool} onChange={(e) => setClubSchool(e.target.value)} placeholder="Club or School" />
+                      </div>
                     </div>
-                  ))}
-                </div>
-                <Button variant="outline" size="sm" className="mt-2" onClick={addGroupPlayer}>
-                  <Plus className="h-4 w-4 mr-1" /> Add Player
-                </Button>
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setStep(1)} className="flex-1">← Back</Button>
-                <Button onClick={() => setStep(3)} className="btn-accent flex-1">Next →</Button>
-              </div>
-            </>
-          )}
+                    <div>
+                      <Label htmlFor="email">Email *</Label>
+                      <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="your@email.com" />
+                    </div>
+                  </div>
 
-          {/* Group Form Step 3 */}
-          {playerType === "group" && step === 3 && (
-            <>
-              <PaymentSection
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                paymentCode={paymentCode}
-                setPaymentCode={setPaymentCode}
-                amount={totalAmount}
-                mpesaPhone={mpesaPhone}
-                setMpesaPhone={setMpesaPhone}
-                mpesaPromptSent={mpesaPromptSent}
-                onSendMpesaPrompt={handleMpesaPrompt}
-                mpesaLoading={mpesaLoading}
-              />
+                  <PaymentSection
+                    paymentMethod={paymentMethod}
+                    setPaymentMethod={setPaymentMethod}
+                    paymentCode={paymentCode}
+                    setPaymentCode={setPaymentCode}
+                    amount={event.entryFee}
+                    mpesaPhone={mpesaPhone}
+                    setMpesaPhone={setMpesaPhone}
+                    mpesaPromptSent={mpesaPromptSent}
+                    onSendMpesaPrompt={handleMpesaPrompt}
+                    mpesaLoading={mpesaLoading}
+                  />
 
-              <div className="bg-muted rounded-lg p-3 text-sm space-y-1">
-                <div><span className="text-muted-foreground">Players: </span><span className="font-semibold text-foreground">{numberOfPlayers}</span></div>
-                <div><span className="text-muted-foreground">Fee per player: </span><span className="font-semibold text-foreground">KSh {event.entryFee.toLocaleString()}</span></div>
-                <div><span className="text-muted-foreground">Total Amount: </span><span className="font-bold text-foreground text-lg">KSh {totalAmount.toLocaleString()}</span></div>
-              </div>
+                  <div className="bg-muted rounded-lg p-3 text-sm">
+                    <span className="text-muted-foreground">Total Amount: </span>
+                    <span className="font-bold text-foreground">KSh {event.entryFee.toLocaleString()}</span>
+                  </div>
+                  <Button onClick={handleSubmit} disabled={submitting} className="btn-accent w-full">
+                    {submitting ? "Submitting..." : "Submit Registration"}
+                  </Button>
+                </>
+              )}
 
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setStep(2)} className="flex-1">← Back</Button>
-                <Button onClick={handleSubmit} className="btn-accent flex-1">Submit Registration</Button>
-              </div>
+              {playerType === "group" && (
+                <>
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
+                        <Download className="h-4 w-4 mr-2" /> Download Excel template
+                      </Button>
+                    </div>
+                    <div>
+                      <Label htmlFor="groupClub">Default Club / School (optional)</Label>
+                      <Input
+                        id="groupClub"
+                        value={groupClubSchool}
+                        onChange={(e) => setGroupClubSchool(e.target.value)}
+                        placeholder="Used when a row has no Club/School value"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="spreadsheet">Participants workbook (.xlsx) *</Label>
+                      <div className="mt-1 flex items-center gap-2 rounded-md border border-input p-2">
+                        <FileSpreadsheet className="h-5 w-5 shrink-0 text-accent" />
+                        <Input
+                          id="spreadsheet"
+                          type="file"
+                          accept=".xlsx"
+                          disabled={importing}
+                          className="border-0 p-0 shadow-none file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm"
+                          onChange={(e) => void handleSpreadsheetUpload(e.target.files?.[0])}
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Required columns: Name, Email, Age. Club/School can be a column or entered above. Rows are numbered in spreadsheet order.
+                      </p>
+                    </div>
+                  </div>
+
+                  {importing && <p className="text-sm text-muted-foreground">Reading spreadsheet...</p>}
+                  {importErrors.length > 0 && (
+                    <div role="alert" className="max-h-32 overflow-y-auto rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                      <p className="font-semibold">Fix these spreadsheet issues and upload it again:</p>
+                      {importErrors.map((error) => <p key={error}>{error}</p>)}
+                    </div>
+                  )}
+                  {groupPlayers.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-semibold text-foreground">
+                          {uniqueGroupPlayers.length} unique players of {groupPlayers.length}
+                        </span>
+                        {groupDuplicates.size > 0 && (
+                          <span className="text-amber-700">{groupDuplicates.size} duplicate rows will be skipped</span>
+                        )}
+                      </div>
+                      <div className="max-h-48 overflow-auto rounded-md border border-border">
+                        <table className="w-full text-xs">
+                          <thead className="sticky top-0 bg-muted">
+                            <tr>
+                              <th className="px-2 py-2 text-left">#</th>
+                              <th className="px-2 py-2 text-left">Name</th>
+                              <th className="px-2 py-2 text-left">Email</th>
+                              <th className="px-2 py-2 text-left">Age</th>
+                              <th className="px-2 py-2 text-left">Club/School</th>
+                              <th className="px-2 py-2 text-left">Check</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {groupPlayers.map((player, index) => (
+                              <tr key={`${player.email}-${index}`} className="border-t border-border">
+                                <td className="px-2 py-2">{index + 1}</td>
+                                <td className="px-2 py-2">{player.name}</td>
+                                <td className="px-2 py-2">{player.email}</td>
+                                <td className="px-2 py-2">{player.age} ({getAgeGroup(player.age)})</td>
+                                <td className="px-2 py-2">{player.clubSchool}</td>
+                                <td className="px-2 py-2">{groupDuplicates.has(index) ? "Duplicate" : "Ready"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  <PaymentSection
+                    paymentMethod={paymentMethod}
+                    setPaymentMethod={setPaymentMethod}
+                    paymentCode={paymentCode}
+                    setPaymentCode={setPaymentCode}
+                    amount={totalAmount}
+                    mpesaPhone={mpesaPhone}
+                    setMpesaPhone={setMpesaPhone}
+                    mpesaPromptSent={mpesaPromptSent}
+                    onSendMpesaPrompt={handleMpesaPrompt}
+                    mpesaLoading={mpesaLoading}
+                  />
+                  <div className="bg-muted rounded-lg p-3 text-sm space-y-1">
+                    <div><span className="text-muted-foreground">Unique players: </span><span className="font-semibold text-foreground">{uniqueGroupPlayers.length}</span></div>
+                    <div><span className="text-muted-foreground">Fee per player: </span><span className="font-semibold text-foreground">KSh {event.entryFee.toLocaleString()}</span></div>
+                    <div><span className="text-muted-foreground">Total Amount: </span><span className="font-bold text-foreground text-lg">KSh {totalAmount.toLocaleString()}</span></div>
+                  </div>
+                  <Button
+                    onClick={handleSubmit}
+                    disabled={submitting || importing || importErrors.length > 0 || !uniqueGroupPlayers.length}
+                    className="btn-accent w-full"
+                  >
+                    {submitting ? "Submitting..." : "Submit Group Registration"}
+                  </Button>
+                </>
+              )}
             </>
           )}
         </div>
