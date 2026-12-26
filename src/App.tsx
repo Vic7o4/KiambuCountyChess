@@ -19,6 +19,8 @@ import AdminRegistrations from "./pages/admin/AdminRegistrations";
 import AdminPayments from "./pages/admin/AdminPayments";
 import AdminGallery from "./pages/admin/AdminGallery";
 import NotFound from "./pages/NotFound";
+import AdminLogin from "./pages/admin/AdminLogin";
+import ProtectedRoute from "@/components/ProtectedRoute";
 
 const queryClient = new QueryClient();
 
@@ -47,7 +49,8 @@ const App = () => (
             <Route path="/contact" element={<PublicLayout><Contact /></PublicLayout>} />
 
             {/* Admin Routes */}
-            <Route path="/admin" element={<AdminLayout />}>
+            <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/admin" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>
               <Route index element={<AdminDashboard />} />
               <Route path="events" element={<AdminEvents />} />
               <Route path="registrations" element={<AdminRegistrations />} />
