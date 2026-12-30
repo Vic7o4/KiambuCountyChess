@@ -41,13 +41,27 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
   const ageGroup = age && !Number.isNaN(Number(age)) ? getAgeGroup(Number(age)) : "";
 
   const [sheetPlayers, setSheetPlayers] = useState<ParticipantDraft[]>([]);
-  const [manualPlayers, setManualPlayers] = useState<ParticipantDraft[]>([]);
-  const [draft, setDraft] = useState({ name: "", age: "", email: "", clubSchool: "" });
+  const [typed, setTyped] = useState<{ name: string; age: string }[]>([]);
+  const [playerCount, setPlayerCount] = useState("");
+  const [groupEmail, setGroupEmail] = useState("");
   const [groupClubSchool, setGroupClubSchool] = useState("");
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
 
-  const groupPlayers = [...sheetPlayers, ...manualPlayers];
+  const validAge = (value: string) => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 120;
+  const typedPlayers: ParticipantDraft[] = typed
+    .filter((p) => p.name.trim() && validAge(p.age))
+    .map((p) => ({ name: p.name.trim(), age: Number(p.age), email: groupEmail.trim(), clubSchool: groupClubSchool.trim() }));
+  const groupPlayers = [...sheetPlayers, ...typedPlayers];
+
+  const resizeTyped = (count: number) => {
+    const n = Math.max(0, Math.min(500, Math.floor(count) || 0));
+    setPlayerCount(n ? String(n) : "");
+    setTyped((rows) => Array.from({ length: n }, (_, i) => rows[i] ?? { name: "", age: "" }));
+  };
+  const updateTyped = (index: number, field: "name" | "age", value: string) =>
+    setTyped(typed.map((p, i) => (i === index ? { ...p, [field]: value } : p)));
+
   const groupDuplicates = findDuplicateParticipantIndexes(groupPlayers);
   const uniqueGroupPlayers = groupPlayers.filter((_, index) => !groupDuplicates.has(index));
   const totalAmount = playerType === "individual"
@@ -90,26 +104,6 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
     } finally {
       setImporting(false);
     }
-  };
-
-  const addPlayer = () => {
-    const player = {
-      name: draft.name.trim(),
-      email: draft.email.trim(),
-      age: Number(draft.age),
-      clubSchool: draft.clubSchool.trim() || groupClubSchool.trim(),
-    };
-    if (!player.name || !player.clubSchool || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(player.email)) {
-      toast.error("Enter the player's name, a valid email and a club or school");
-      return;
-    }
-    if (!Number.isInteger(player.age) || player.age < 1 || player.age > 120) {
-      toast.error("Please enter a valid age between 1 and 120");
-      return;
-    }
-    setManualPlayers([...manualPlayers, player]);
-    // Keep email and club for the next player
-    setDraft({ ...draft, name: "", age: "" });
   };
 
   const [mpesaLoading, setMpesaLoading] = useState(false);
@@ -180,12 +174,16 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
         toast.error("Please correct the spreadsheet errors before submitting");
         return;
       }
-      if (draft.name.trim() || draft.age) {
-        toast.error("Click Add player first, or clear the unfinished name and age");
+      if (typed.length && (!groupClubSchool.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(groupEmail.trim()))) {
+        toast.error("Enter the club or school name and a valid contact email");
+        return;
+      }
+      if (typedPlayers.length !== typed.length) {
+        toast.error("Fill in the name and age for every player, or remove the empty rows");
         return;
       }
       if (!uniqueGroupPlayers.length) {
-        toast.error("Add at least one player or upload a spreadsheet");
+        toast.error("Enter your players or upload a spreadsheet");
         return;
       }
       if (groupPlayers.length > 500) {
@@ -287,7 +285,7 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
               <Button variant="outline" className="h-auto w-full justify-start p-4" onClick={() => setPlayerType("group")}>
                 <span className="text-left">
                   <span className="block font-semibold text-foreground">Group registration</span>
-                  <span className="block text-xs text-muted-foreground">Type players in, upload an Excel sheet, or both</span>
+                  <span className="block text-xs text-muted-foreground">Type in your players or upload an Excel sheet</span>
                 </span>
               </Button>
             </div>
@@ -357,16 +355,49 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
                       </Button>
                     </div>
                     <div>
-                      <Label htmlFor="groupClub">Default Club / School (optional)</Label>
+                      <Label htmlFor="groupClub">Club / School name</Label>
                       <Input
                         id="groupClub"
                         value={groupClubSchool}
                         onChange={(e) => setGroupClubSchool(e.target.value)}
-                        placeholder="Used when a row has no Club/School value"
+                        placeholder="Enter club or school name"
                       />
                     </div>
                     <div>
-                      <Label htmlFor="spreadsheet">Participants workbook (.xlsx)</Label>
+                      <Label htmlFor="groupEmail">Contact email</Label>
+                      <Input id="groupEmail" type="email" value={groupEmail} onChange={(e) => setGroupEmail(e.target.value)} placeholder="contact@school.ac.ke" />
+                    </div>
+                    <div>
+                      <Label htmlFor="numPlayers">Number of players to type in</Label>
+                      <Input id="numPlayers" type="number" min="1" max="500" value={playerCount} onChange={(e) => resizeTyped(Number(e.target.value))} placeholder="Number of players" />
+                    </div>
+                    {typed.length > 0 && (
+                      <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                        {typed.map((player, index) => (
+                          <div key={index} className="flex gap-2 items-end">
+                            <div className="flex-1">
+                              <Label className="text-xs">Player {index + 1} name</Label>
+                              <Input value={player.name} onChange={(e) => updateTyped(index, "name", e.target.value)} placeholder="Full name" />
+                            </div>
+                            <div className="w-20">
+                              <Label className="text-xs">Age</Label>
+                              <Input type="number" value={player.age} onChange={(e) => updateTyped(index, "age", e.target.value)} placeholder="Age" />
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Remove player ${index + 1}`}
+                              className="mb-2 text-destructive"
+                              onClick={() => { setTyped(typed.filter((_, i) => i !== index)); setPlayerCount(String(typed.length - 1)); }}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <Button type="button" variant="outline" size="sm" onClick={() => resizeTyped(typed.length + 1)}>Add player</Button>
+                    <div>
+                      <Label htmlFor="spreadsheet">Or upload an Excel workbook (.xlsx)</Label>
                       <div className="mt-1 flex items-center gap-2 rounded-md border border-input p-2">
                         <FileSpreadsheet className="h-5 w-5 shrink-0 text-accent" />
                         <Input
@@ -382,24 +413,6 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
                         Required columns: Name, Email, Age. Club/School can be a column or entered above. Rows are numbered in spreadsheet order.
                       </p>
                     </div>
-                  </div>
-
-                  <div className="space-y-2 rounded-md border border-border p-3">
-                    <p className="text-sm font-semibold text-foreground">Or add players one by one</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {([["name", "Full name"], ["age", "Age"], ["email", "Email"], ["clubSchool", "Club / School"]] as const).map(([field, label]) => (
-                        <Input
-                          key={field}
-                          aria-label={label}
-                          placeholder={field === "clubSchool" && groupClubSchool ? groupClubSchool : label}
-                          type={field === "age" ? "number" : field === "email" ? "email" : "text"}
-                          value={draft[field]}
-                          onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
-                          onKeyDown={(e) => e.key === "Enter" && addPlayer()}
-                        />
-                      ))}
-                    </div>
-                    <Button type="button" variant="outline" size="sm" onClick={addPlayer}>Add player</Button>
                   </div>
 
                   {importing && <p className="text-sm text-muted-foreground">Reading spreadsheet...</p>}
@@ -439,17 +452,7 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
                                 <td className="px-2 py-2">{player.email}</td>
                                 <td className="px-2 py-2">{player.age} ({getAgeGroup(player.age)})</td>
                                 <td className="px-2 py-2">{player.clubSchool}</td>
-                                <td className="px-2 py-2">{groupDuplicates.has(index) ? "Duplicate" : "Ready"}
-                                  {index >= sheetPlayers.length && (
-                                    <button
-                                      type="button"
-                                      className="ml-2 text-destructive underline"
-                                      onClick={() => setManualPlayers(manualPlayers.filter((_, i) => i !== index - sheetPlayers.length))}
-                                    >
-                                      Remove
-                                    </button>
-                                  )}
-                                </td>
+                                <td className="px-2 py-2">{groupDuplicates.has(index) ? "Duplicate" : "Ready"}</td>
                               </tr>
                             ))}
                           </tbody>
