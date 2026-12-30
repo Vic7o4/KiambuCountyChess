@@ -2,6 +2,12 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { mockGallery } from "@/data/mockData";
 
+// Every picture dropped into src/assets/gallery appears on this page
+const photos = Object.entries(
+  import.meta.glob<string>("@/assets/gallery/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG}", { eager: true, import: "default" }),
+).map(([path, url]) => ({ id: path, url, caption: "", date: "" }));
+const gallery = photos.length ? photos : mockGallery;
+
 const Gallery = () => {
   return (
     <div>
@@ -34,28 +40,30 @@ const Gallery = () => {
             </a>
           </div>
           <div className="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
-            {mockGallery.map((img, index) => (
+            {gallery.map((img, index) => (
               <motion.div
                 key={img.id}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ delay: index * 0.1 }}
+                transition={{ delay: (index % 6) * 0.1 }}
                 className="break-inside-avoid"
               >
                 <div className="bg-card rounded-lg overflow-hidden shadow-md hover:shadow-xl transition-shadow group">
                   <img
                     src={img.url}
-                    alt={img.caption}
+                    alt={img.caption || "Kiambu County Chess photo"}
                     className="w-full object-cover group-hover:scale-105 transition-transform duration-500"
                     loading="lazy"
                     width={800}
                     height={600}
                   />
+                  {img.caption && (
                   <div className="p-3">
                     <p className="text-sm font-medium text-foreground">{img.caption}</p>
                     <p className="text-xs text-muted-foreground">{new Date(img.date).toLocaleDateString("en-KE", { year: "numeric", month: "long", day: "numeric" })}</p>
                   </div>
+                  )}
                 </div>
               </motion.div>
             ))}
