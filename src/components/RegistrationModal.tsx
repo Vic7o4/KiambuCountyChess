@@ -40,11 +40,14 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
 
   const ageGroup = age && !Number.isNaN(Number(age)) ? getAgeGroup(Number(age)) : "";
 
-  const [groupPlayers, setGroupPlayers] = useState<ParticipantDraft[]>([]);
+  const [sheetPlayers, setSheetPlayers] = useState<ParticipantDraft[]>([]);
+  const [manualPlayers, setManualPlayers] = useState<ParticipantDraft[]>([]);
+  const [draft, setDraft] = useState({ name: "", age: "", email: "", clubSchool: "" });
   const [groupClubSchool, setGroupClubSchool] = useState("");
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
 
+  const groupPlayers = [...sheetPlayers, ...manualPlayers];
   const groupDuplicates = findDuplicateParticipantIndexes(groupPlayers);
   const uniqueGroupPlayers = groupPlayers.filter((_, index) => !groupDuplicates.has(index));
   const totalAmount = playerType === "individual"
@@ -68,7 +71,7 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
   };
 
   const handleSpreadsheetUpload = async (file?: File) => {
-    setGroupPlayers([]);
+    setSheetPlayers([]);
     setImportErrors([]);
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".xlsx")) {
@@ -79,7 +82,7 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
     setImporting(true);
     try {
       const parsed = parseRegistrationSpreadsheet(await file.arrayBuffer(), groupClubSchool);
-      setGroupPlayers(parsed.participants);
+      setSheetPlayers(parsed.participants);
       setImportErrors(parsed.errors);
     } catch (error) {
       console.error("Excel registration import failed:", error);
@@ -87,6 +90,26 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
     } finally {
       setImporting(false);
     }
+  };
+
+  const addPlayer = () => {
+    const player = {
+      name: draft.name.trim(),
+      email: draft.email.trim(),
+      age: Number(draft.age),
+      clubSchool: draft.clubSchool.trim() || groupClubSchool.trim(),
+    };
+    if (!player.name || !player.clubSchool || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(player.email)) {
+      toast.error("Enter the player's name, a valid email and a club or school");
+      return;
+    }
+    if (!Number.isInteger(player.age) || player.age < 1 || player.age > 120) {
+      toast.error("Please enter a valid age between 1 and 120");
+      return;
+    }
+    setManualPlayers([...manualPlayers, player]);
+    // Keep email and club for the next player
+    setDraft({ ...draft, name: "", age: "" });
   };
 
   const [mpesaLoading, setMpesaLoading] = useState(false);
@@ -157,8 +180,12 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
         toast.error("Please correct the spreadsheet errors before submitting");
         return;
       }
-      if (!groupPlayers.length || !uniqueGroupPlayers.length) {
-        toast.error("Upload a spreadsheet with at least one unique participant");
+      if (draft.name.trim() || draft.age) {
+        toast.error("Click Add player first, or clear the unfinished name and age");
+        return;
+      }
+      if (!uniqueGroupPlayers.length) {
+        toast.error("Add at least one player or upload a spreadsheet");
         return;
       }
       if (groupPlayers.length > 500) {
@@ -260,7 +287,7 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
               <Button variant="outline" className="h-auto w-full justify-start p-4" onClick={() => setPlayerType("group")}>
                 <span className="text-left">
                   <span className="block font-semibold text-foreground">Group registration</span>
-                  <span className="block text-xs text-muted-foreground">Upload a school or club Excel spreadsheet</span>
+                  <span className="block text-xs text-muted-foreground">Type players in, upload an Excel sheet, or both</span>
                 </span>
               </Button>
             </div>
@@ -339,7 +366,7 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
                       />
                     </div>
                     <div>
-                      <Label htmlFor="spreadsheet">Participants workbook (.xlsx) *</Label>
+                      <Label htmlFor="spreadsheet">Participants workbook (.xlsx)</Label>
                       <div className="mt-1 flex items-center gap-2 rounded-md border border-input p-2">
                         <FileSpreadsheet className="h-5 w-5 shrink-0 text-accent" />
                         <Input
@@ -355,6 +382,24 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
                         Required columns: Name, Email, Age. Club/School can be a column or entered above. Rows are numbered in spreadsheet order.
                       </p>
                     </div>
+                  </div>
+
+                  <div className="space-y-2 rounded-md border border-border p-3">
+                    <p className="text-sm font-semibold text-foreground">Or add players one by one</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {([["name", "Full name"], ["age", "Age"], ["email", "Email"], ["clubSchool", "Club / School"]] as const).map(([field, label]) => (
+                        <Input
+                          key={field}
+                          aria-label={label}
+                          placeholder={field === "clubSchool" && groupClubSchool ? groupClubSchool : label}
+                          type={field === "age" ? "number" : field === "email" ? "email" : "text"}
+                          value={draft[field]}
+                          onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
+                          onKeyDown={(e) => e.key === "Enter" && addPlayer()}
+                        />
+                      ))}
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={addPlayer}>Add player</Button>
                   </div>
 
                   {importing && <p className="text-sm text-muted-foreground">Reading spreadsheet...</p>}
@@ -394,7 +439,17 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
                                 <td className="px-2 py-2">{player.email}</td>
                                 <td className="px-2 py-2">{player.age} ({getAgeGroup(player.age)})</td>
                                 <td className="px-2 py-2">{player.clubSchool}</td>
-                                <td className="px-2 py-2">{groupDuplicates.has(index) ? "Duplicate" : "Ready"}</td>
+                                <td className="px-2 py-2">{groupDuplicates.has(index) ? "Duplicate" : "Ready"}
+                                  {index >= sheetPlayers.length && (
+                                    <button
+                                      type="button"
+                                      className="ml-2 text-destructive underline"
+                                      onClick={() => setManualPlayers(manualPlayers.filter((_, i) => i !== index - sheetPlayers.length))}
+                                    >
+                                      Remove
+                                    </button>
+                                  )}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
