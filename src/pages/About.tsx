@@ -12,7 +12,7 @@ const values = [
 const About = () => {
   return (
     <div>
-      <section className="bg-primary py-12 sm:py-16">
+      <section className="page-hero py-16 sm:py-24">
         <div className="container-main text-center px-4">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
             <span className="text-gold font-bold text-sm uppercase tracking-wider">Who We Are</span>

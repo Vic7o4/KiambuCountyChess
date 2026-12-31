@@ -50,14 +50,16 @@ const Index = () => {
     <div>
       {/* Hero */}
       <section className="relative overflow-hidden bg-foreground">
-        <img src={heroImage} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25" />
-        <div className="relative container-main px-4 sm:px-6 lg:px-8 py-16 lg:py-24 grid lg:grid-cols-2 gap-12 items-center">
+        <img src={heroImage} alt="" className="hero-zoom absolute inset-0 w-full h-full object-cover opacity-70 contrast-125 saturate-150" />
+        <div className="absolute inset-0 bg-gradient-to-r from-foreground via-foreground/80 to-foreground/30" />
+        <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-foreground to-transparent" />
+        <div className="relative container-main px-4 sm:px-6 lg:px-8 min-h-[100svh] pt-28 pb-16 grid lg:grid-cols-2 gap-12 items-center">
           <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}>
             <p className="text-gold font-semibold mb-4">Chess Kenya · Kiambu Branch</p>
-            <h1 className="font-display text-5xl lg:text-7xl font-bold text-primary-foreground leading-[1.05] mb-6">
-              Kiambu’s next champion starts with one move.
+            <h1 className="font-display text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-primary-foreground leading-[1.02] mb-6 drop-shadow-lg">
+              Kiambu’s next champion starts with <em className="text-gold">one move.</em>
             </h1>
-            <p className="text-primary-foreground/80 text-lg max-w-lg mb-8">
+            <p className="text-primary-foreground/90 text-xl leading-relaxed max-w-lg mb-8">
               Kiambu County Chess Association runs tournaments and school programmes for players of every level.
             </p>
             <div className="flex flex-wrap gap-3">

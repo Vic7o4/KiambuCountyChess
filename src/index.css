@@ -156,3 +156,14 @@
     );
   }
 }
+
+@layer components {
+  .page-hero {
+    background: linear-gradient(100deg, hsl(var(--chess-dark) / 0.95), hsl(var(--chess-blue) / 0.65)),
+      url('./assets/hero-chess.jpg') center / cover;
+  }
+  h1, h2 { text-wrap: balance; }
+  .hero-zoom { animation: hero-zoom 18s ease-out both; }
+  @keyframes hero-zoom { from { transform: scale(1.12); } to { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .hero-zoom { animation: none; } }
+}
