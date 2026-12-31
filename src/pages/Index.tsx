@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Calendar, Users, Trophy, ArrowRight, MapPin } from "lucide-react";
+import { Calendar, ArrowRight, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import heroImage from "@/assets/hero-chess.jpg";
@@ -81,25 +81,6 @@ const Index = () => {
                 <p className="text-muted-foreground mb-4">{p.text}</p>
                 <span className="font-semibold text-primary group-hover:underline">{p.cta} →</span>
               </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Stats bar */}
-      <section className="bg-secondary">
-        <div className="container-main px-4 sm:px-6 lg:px-8 py-6">
-          <div className="grid grid-cols-3 gap-4 text-center">
-            {[
-              { icon: Users, label: "Members", value: "500+" },
-              { icon: Trophy, label: "Events This Yr", value: "25+" },
-              { icon: Calendar, label: "Branches", value: "12" },
-            ].map((stat) => (
-              <div key={stat.label} className="flex flex-col items-center gap-1">
-                <stat.icon className="h-6 w-6 text-secondary-foreground/80" />
-                <span className="font-display text-2xl sm:text-3xl font-bold text-secondary-foreground">{stat.value}</span>
-                <span className="text-secondary-foreground/70 text-xs sm:text-sm">{stat.label}</span>
-              </div>
             ))}
           </div>
         </div>
@@ -225,7 +206,7 @@ const Index = () => {
             Ready to Make Your Move?
           </h2>
           <p className="text-primary-foreground/70 max-w-md mx-auto mb-8">
-            Join hundreds of chess enthusiasts in Kiambu County. Whether you're a beginner or a grandmaster, there's a place for you.
+            Join the chess enthusiasts in Kiambu County. Whether you're a beginner or a grandmaster, there's a place for you.
           </p>
           <Link to="/contact">
             <Button className="btn-gold text-base px-10 py-3">

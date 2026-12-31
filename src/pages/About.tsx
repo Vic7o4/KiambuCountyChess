@@ -37,8 +37,8 @@ const About = () => {
                 passionate chess players who wanted to create a vibrant chess community in Kiambu County.
               </p>
               <p className="text-muted-foreground leading-relaxed mb-4">
-                Over the years, we have grown from a small club to a county-wide organization with over 500 active
-                members, partnerships with schools across the county, and a track record of producing nationally
+                Over the years, we have grown from a small club to a county-wide organization with
+                partnerships with schools across the county, and a track record of producing nationally
                 ranked players.
               </p>
               <p className="text-muted-foreground leading-relaxed">
