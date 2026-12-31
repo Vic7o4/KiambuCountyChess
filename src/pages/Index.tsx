@@ -1,10 +1,11 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Calendar, Users, Trophy, ArrowRight, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import heroImage from "@/assets/hero-chess.jpg";
+import MatePuzzle from "@/components/MatePuzzle";
 import gallery2 from "@/assets/gallery-2.jpg";
 
 interface DbEvent {
@@ -19,34 +20,18 @@ interface DbEvent {
   status: string;
 }
 
-const heroSlides = [
-  {
-    title: "Kiambu County",
-    subtitle: "Chess Association",
-    tagline: "We coordinate and manage chess events in Kiambu County",
-  },
-  {
-    title: "Developing",
-    subtitle: "Champions",
-    tagline: "Building minds and promoting the royal game across the county",
-  },
-  {
-    title: "Join the",
-    subtitle: "Community",
-    tagline: "Over 500 active members and growing every day",
-  },
+const paths = [
+  { piece: "♙", title: "New to chess", text: "Curious or just starting? Ask us where to learn and play near you.", to: "/contact", cta: "Talk to us" },
+  { piece: "♘", title: "Players", text: "See what is coming up and register for your next tournament.", to: "/events", cta: "Browse events" },
+  { piece: "♖", title: "Schools and clubs", text: "Enter your whole team at once: type the names or upload an Excel sheet.", to: "/events", cta: "Register a team" },
 ];
 
-const Index = () => {
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [upcomingEvents, setUpcomingEvents] = useState<DbEvent[]>([]);
+const photos = Object.values(
+  import.meta.glob<string>("@/assets/gallery/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG}", { eager: true, import: "default" }),
+).slice(0, 4);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % heroSlides.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, []);
+const Index = () => {
+  const [upcomingEvents, setUpcomingEvents] = useState<DbEvent[]>([]);
 
   useEffect(() => {
     const today = new Date().toISOString().split("T")[0];
@@ -61,66 +46,41 @@ const Index = () => {
       });
   }, []);
 
-  const slide = heroSlides[currentSlide];
-
   return (
     <div>
-      {/* Hero with slide transitions */}
-      <section className="relative h-[80vh] min-h-[480px] flex items-center overflow-hidden">
-        <img
-          src={heroImage}
-          alt="Chess pieces on a board"
-          className="absolute inset-0 w-full h-full object-cover"
-          width={1920}
-          height={1024}
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-foreground/90 via-foreground/70 to-transparent" />
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-foreground">
+        <img src={heroImage} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25" />
+        <div className="relative container-main px-4 sm:px-6 lg:px-8 py-16 lg:py-24 grid lg:grid-cols-2 gap-12 items-center">
+          <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}>
+            <p className="text-gold font-semibold mb-4">Chess Kenya · Kiambu Branch</p>
+            <h1 className="font-display text-5xl lg:text-7xl font-bold text-primary-foreground leading-[1.05] mb-6">
+              Kiambu’s next champion starts with one move.
+            </h1>
+            <p className="text-primary-foreground/80 text-lg max-w-lg mb-8">
+              Kiambu County Chess Association runs tournaments and school programmes for players of every level.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link to="/events" className="btn-gold">Register for an event</Link>
+              <Link to="/about" className="rounded-md px-6 py-3 font-semibold text-primary-foreground border border-primary-foreground/40 hover:bg-primary-foreground/10">About us</Link>
+            </div>
+          </motion.div>
+          <MatePuzzle />
+        </div>
+      </section>
 
-        <div className="relative container-main px-4 sm:px-6 lg:px-8">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentSlide}
-              initial={{ opacity: 0, x: 40 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -40 }}
-              transition={{ duration: 0.5 }}
-              className="max-w-2xl"
-            >
-              <span className="inline-block bg-secondary text-secondary-foreground text-xs font-bold px-3 py-1 rounded-full mb-4 uppercase tracking-wider">
-                Chess Kenya · Kiambu Branch
-              </span>
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold text-primary-foreground leading-tight mb-2">
-                {slide.title}
-                <span className="block text-gold">{slide.subtitle}</span>
-              </h1>
-              <p className="text-primary-foreground/80 text-lg sm:text-xl mb-8 max-w-lg">
-                {slide.tagline}
-              </p>
-              <div className="flex flex-wrap gap-4">
-                <Link to="/events">
-                  <Button className="btn-gold text-base px-8 py-3">
-                    View Events <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                </Link>
-                <Link to="/about">
-                  <Button className="bg-card/20 text-primary-foreground border-2 border-primary-foreground/50 hover:bg-card/30 text-base px-8 py-3 font-semibold backdrop-blur-sm">
-                    Join Us
-                  </Button>
-                </Link>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Slide indicators */}
-          <div className="flex gap-2 mt-8">
-            {heroSlides.map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setCurrentSlide(i)}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i === currentSlide ? "w-8 bg-gold" : "w-4 bg-primary-foreground/30"
-                }`}
-              />
+      {/* Ways in */}
+      <section className="section-padding">
+        <div className="container-main">
+          <h2 className="font-display text-3xl lg:text-4xl font-bold text-foreground mb-8">Find your square</h2>
+          <div className="grid md:grid-cols-3 gap-6">
+            {paths.map((p) => (
+              <Link key={p.title} to={p.to} className="group bg-card border border-border rounded-xl p-6 transition-all hover:-translate-y-1 hover:shadow-xl hover:border-gold">
+                <span className="block text-5xl text-secondary mb-4" aria-hidden>{p.piece + "\uFE0E"}</span>
+                <h3 className="font-display text-xl font-bold mb-2">{p.title}</h3>
+                <p className="text-muted-foreground mb-4">{p.text}</p>
+                <span className="font-semibold text-primary group-hover:underline">{p.cta} →</span>
+              </Link>
             ))}
           </div>
         </div>
@@ -237,6 +197,22 @@ const Index = () => {
                   View All Events
                 </Button>
               </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {photos.length > 0 && (
+        <section className="section-padding">
+          <div className="container-main">
+            <div className="flex items-end justify-between mb-6">
+              <h2 className="font-display text-3xl font-bold">Over the board</h2>
+              <Link to="/gallery" className="font-semibold text-primary hover:underline">See the gallery →</Link>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {photos.map((src) => (
+                <img key={src} src={src} alt="Kiambu County Chess event" loading="lazy" className="aspect-square w-full object-cover rounded-xl" />
+              ))}
             </div>
           </div>
         </section>
