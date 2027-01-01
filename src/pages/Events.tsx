@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import EventCard from "@/components/EventCard";
 import RegistrationModal from "@/components/RegistrationModal";
@@ -35,6 +36,14 @@ const Events = () => {
         setLoading(false);
       });
   }, []);
+
+  // Links such as /events?register=<id> open the form straight away
+  const [params] = useSearchParams();
+  const wanted = params.get("register");
+  useEffect(() => {
+    const match = events.find((e) => e.id === wanted && e.status === "upcoming");
+    if (match) setSelectedEvent(match);
+  }, [events, wanted]);
 
   const upcoming = events.filter((e) => e.status === "upcoming");
   const past = events.filter((e) => e.status === "past");

@@ -274,20 +274,28 @@ const RegistrationModal = ({ event, onClose }: RegistrationModalProps) => {
 
         <div className="p-6 space-y-5">
           {!playerType ? (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">Choose how you want to register.</p>
-              <Button variant="outline" className="h-auto w-full justify-start p-4" onClick={() => setPlayerType("individual")}>
-                <span className="text-left">
-                  <span className="block font-semibold text-foreground">Individual player registration</span>
-                  <span className="block text-xs text-muted-foreground">Register one participant</span>
-                </span>
-              </Button>
-              <Button variant="outline" className="h-auto w-full justify-start p-4" onClick={() => setPlayerType("group")}>
-                <span className="text-left">
-                  <span className="block font-semibold text-foreground">Group registration</span>
-                  <span className="block text-xs text-muted-foreground">Type in your players or upload an Excel sheet</span>
-                </span>
-              </Button>
+            <div className="space-y-4">
+              <div>
+                <p className="font-display text-2xl font-bold text-foreground">Claim your board</p>
+                <p className="text-sm text-muted-foreground">
+                  {event.date} · {event.venue} · <span className="font-semibold text-foreground">KSh {event.entryFee.toLocaleString()} per player</span>
+                </p>
+              </div>
+              {([
+                ["individual", "♘", "Individual player registration", "One player: you or your child"],
+                ["group", "♖", "Group registration", "Schools and clubs: type names or upload Excel"],
+              ] as const).map(([type, piece, title, text]) => (
+                <button key={type} type="button" onClick={() => setPlayerType(type)}
+                  className="group flex w-full items-center gap-4 rounded-xl border-2 border-border p-4 text-left transition-all hover:border-secondary hover:shadow-lg focus-visible:border-secondary">
+                  <span className="text-4xl text-secondary" aria-hidden>{piece + "\uFE0E"}</span>
+                  <span className="flex-1">
+                    <span className="block font-bold text-foreground">{title}</span>
+                    <span className="block text-sm text-muted-foreground">{text}</span>
+                  </span>
+                  <span className="text-xl text-secondary group-hover:translate-x-1 transition-transform" aria-hidden>→</span>
+                </button>
+              ))}
+              <p className="text-xs text-center text-muted-foreground">M-PESA is accepted, with other payment options in the form.</p>
             </div>
           ) : (
             <>

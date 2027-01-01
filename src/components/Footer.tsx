@@ -80,6 +80,7 @@ const Footer = () => {
         <div className="border-t border-background/10 mt-10 pt-6 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-background/40">
           <span>&copy; {new Date().getFullYear()} Kiambu County Chess Association. All rights reserved.</span>
           <span>Affiliated with Chess Kenya Federation</span>
+          <Link to="/admin/login" className="underline hover:text-background">Committee login</Link>
         </div>
       </div>
     </footer>

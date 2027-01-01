@@ -71,6 +71,26 @@ const Index = () => {
         </div>
       </section>
 
+      {/* Next event: the fastest route to registering */}
+      {upcomingEvents[0] && (() => {
+        const ev = upcomingEvents[0];
+        const days = Math.ceil((new Date(`${ev.date}T00:00:00`).getTime() - Date.now()) / 86400000);
+        return (
+          <section className="bg-gold text-foreground">
+            <div className="container-main px-4 py-5 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
+              <div>
+                <p className="font-bold">{days > 1 ? `Next event in ${days} days` : days === 1 ? "Next event is tomorrow" : "Happening today"}</p>
+                <p className="font-display text-2xl font-extrabold">{ev.title}</p>
+                <p className="text-sm">{ev.venue} · {ev.date} · KSh {Number(ev.entry_fee).toLocaleString()} per player</p>
+              </div>
+              <Link to={`/events?register=${ev.id}`} className="rounded-md bg-foreground text-primary-foreground px-8 py-4 font-bold shadow-lg hover:scale-105 transition-transform">
+                Register now →
+              </Link>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Ways in */}
       <section className="section-padding">
         <div className="container-main">
